@@ -1,0 +1,106 @@
+# ==============================================================================
+# PKGBUILD - localai-launcher-bin
+# LocalAI 桌面启动器（Electron 预构建 AppImage）
+#
+# 维护信息：
+#   Maintainer : yileina451
+#   Repository : https://github.com/yileina451/pacman-repo
+#
+# 打包说明：
+#   1) 直接下载官方 GitHub Release 的 x86_64 AppImage
+#   2) 通过 --appimage-extract 解包，不依赖系统 FUSE
+#   3) 安装到 /opt/localai-launcher，并在 /usr/bin 建启动软链接
+#   4) 生成 .desktop 菜单项与 hicolor 图标
+#
+# 升级说明：
+#   1) 上游发新版本时改 pkgver
+#   2) 重新生成或替换 sha256sums（当前为 SKIP）
+#   3) 仅修改 PKGBUILD 本身时 pkgrel +1
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 基本信息
+# ------------------------------------------------------------------------------
+pkgname=localai-launcher-bin
+pkgver=5.1.0
+pkgrel=1
+pkgdesc="Desktop Launcher for LocalAI (Electron, online)"
+arch=('x86_64')
+url="https://github.com/mudler/LocalAI"
+license=('MIT')
+
+# ------------------------------------------------------------------------------
+# 运行依赖
+# Electron 在 Linux 上通常需要 GTK3、NSS、X11 相关库和 ALSA
+# ------------------------------------------------------------------------------
+depends=(
+  'gtk3'
+  'nss'
+  'libxss'
+  'libxtst'
+  'alsa-lib'
+)
+
+# ------------------------------------------------------------------------------
+# 打包选项
+# !strip       : AppImage 内部二进制已经处理过，避免二次 strip 破坏
+# !emptydirs   : 保留空的目录结构（如果 AppImage 内需要）
+# !debug       : 不生成 -debug 包，避免与其他包的 .build-id 调试文件冲突
+# ------------------------------------------------------------------------------
+options=('!strip' '!emptydirs' '!debug')
+
+# ------------------------------------------------------------------------------
+# 源文件与校验和
+# 直接从 GitHub Releases 下载指定版本的 AppImage。
+# 左边本地文件名与 URL 的 basename 一致时，可以不写 :: 重命名。
+#
+# 注意：
+#   当前 sha256sums 为 SKIP，仅适合本地/CI 快速跑通。
+#   后续稳定使用建议替换为真实 sha256，或在本地运行 updpkgsums 自动填写。
+# ------------------------------------------------------------------------------
+source=("LocalAI-Launcher-x86_64.AppImage::https://github.com/mudler/LocalAI/releases/download/v${pkgver}/LocalAI-Launcher-x86_64.AppImage")
+sha256sums=('SKIP')
+
+# ------------------------------------------------------------------------------
+# package()：解包 AppImage 并安装到系统
+# ------------------------------------------------------------------------------
+package() {
+  cd "$srcdir"
+
+  # 1. 解压 AppImage，绕过 FUSE 依赖
+  #    先给执行权限，再用 --appimage-extract 解包到 squashfs-root/
+  chmod +x "./LocalAI-Launcher-x86_64.AppImage"
+  "./LocalAI-Launcher-x86_64.AppImage" --appimage-extract >/dev/null
+
+  # 2. 安装主程序到 /opt/localai-launcher
+  install -d "$pkgdir/opt/localai-launcher"
+  cp -a squashfs-root/. "$pkgdir/opt/localai-launcher/"
+  rm -rf squashfs-root
+
+  # 3. 创建终端可执行链接
+  #    终端输入 localai-launcher 即可启动
+  install -d "$pkgdir/usr/bin"
+  ln -s /opt/localai-launcher/AppRun "$pkgdir/usr/bin/localai-launcher"
+
+  # 4. 创建桌面启动器（.desktop）
+  install -d "$pkgdir/usr/share/applications"
+  cat > "$pkgdir/usr/share/applications/localai-launcher.desktop" <<'EOF'
+[Desktop Entry]
+Name=LocalAI Launcher
+Comment=Desktop Launcher for LocalAI
+Exec=/usr/bin/localai-launcher
+Icon=localai-launcher
+Terminal=false
+Type=Application
+Categories=Development;Utility;
+EOF
+
+  # 5. 安装图标
+  #    AppImage 内实际图标名为 local-ai-launcher.png，
+  #    这里复制并重命名为 localai-launcher.png，与 .desktop 的 Icon= 保持一致。
+  install -d "$pkgdir/usr/share/icons/hicolor/512x512/apps"
+  if [ -f "$pkgdir/opt/localai-launcher/usr/share/icons/hicolor/512x512/apps/local-ai-launcher.png" ]; then
+    cp "$pkgdir/opt/localai-launcher/usr/share/icons/hicolor/512x512/apps/local-ai-launcher.png" \
+      "$pkgdir/usr/share/icons/hicolor/512x512/apps/localai-launcher.png"
+  fi
+}

@@ -1,0 +1,87 @@
+# Maintainer: yileina451 <yileina451@users.noreply.github.com>
+# Repository: https://github.com/yileina451/pacman-repo
+# ==============================================================================
+# PKGBUILD - venera-next
+# 官方 Arch 包是预构建的 .pkg.tar.zst，这里把它重新封装成可跟踪的包，
+# 同时用官方 aarch64 AppImage 给 ARM 机器用。
+#
+# 维护升级时只需要改三处：
+#   1) pkgver       -> Release 的版本号（v1.20.2 里的 1.20.2）
+#   2) _build       -> Release 资产文件名里的构建号（例如 259）
+#   3) sha256sums_* -> 换成 Release 页面给出的新 sha256
+#      如果懒得手抄，可先写 ('SKIP')，然后运行 updpkgsums 自动填。
+# ==============================================================================
+
+pkgname=venera-next
+pkgver=1.20.2          # 版本号：对应 GitHub Release tag v1.20.2
+_build=259             # 构建号：官方资产文件名里的 -259 / +259，每次发版可能变
+pkgrel=1               # 打包修订号：PKGBUILD 本身改动（非上游升级）时 +1
+pkgdesc="Cross-platform comic reader based on Flutter (Venera-Next)"
+arch=('x86_64' 'aarch64')   # 双架构：x86 用官方 Arch 包，ARM 用官方 AppImage
+url="https://github.com/CyrilPeng/Venera-Next"
+license=('GPL-3.0-or-later')
+depends=('glibc')      # 预构建二进制只硬依赖 glibc；Flutter/GTK 运行时已打进包里
+options=('!debug')     # 不生成 -debug 调试符号包，避免与 venerax-debug 冲突
+
+# ------------------------------------------------------------------------------
+# 源文件
+# 格式：本地文件名::下载URL
+# 左边文件名必须和 package() 里引用的名字完全一致，右边是 GitHub Release 资产。
+# 注意官方命名规则：
+#   x86_64  Arch 包：venera-next-<pkgver>-<build>-x86_64.pkg.tar.zst
+#   aarch64 AppImage：VeneraNext-<pkgver>+<build>-aarch64.AppImage
+# 一个用 "-"，一个用 "+"，别写错。
+# ------------------------------------------------------------------------------
+source_x86_64=("venera-next-${pkgver}-${_build}-x86_64.pkg.tar.zst::https://github.com/CyrilPeng/Venera-Next/releases/download/v${pkgver}/venera-next-${pkgver}-${_build}-x86_64.pkg.tar.zst")
+source_aarch64=("VeneraNext-${pkgver}+${_build}-aarch64.AppImage::https://github.com/CyrilPeng/Venera-Next/releases/download/v${pkgver}/VeneraNext-${pkgver}+${_build}-aarch64.AppImage")
+
+# ------------------------------------------------------------------------------
+# 校验和：从 Release 资产列表里复制 sha256，架构一一对应。
+# 升级时若暂时不知道，可写 ('SKIP') 跳过校验，再跑 updpkgsums 自动生成。
+# ------------------------------------------------------------------------------
+sha256sums_x86_64=('28eacf45b7446b5799dbf72fa2d24fa2f112eaa8a9285dcb98246ab39fc02c8e')
+sha256sums_aarch64=('a1fd173a76363852c0fab9f890e4f4c919b7dafdcfd8ac4d997c2c3f4178d4be')
+
+# ------------------------------------------------------------------------------
+# 打包阶段：makepkg 只会在当前机器架构对应的分支里执行
+# ------------------------------------------------------------------------------
+package() {
+  if [[ "$CARCH" == "x86_64" ]]; then
+    # ---- x86_64：官方已经是 Arch 包，直接解压到 $pkgdir 即可 ----
+    # 但官方包自带 .PKGINFO/.BUILDINFO/.MTREE 元数据，
+    # 而 makepkg 最后会自己生成这几个文件，必须排除掉，否则报“根目录找到 . 开头的文件”。
+    bsdtar -xf "$srcdir/venera-next-${pkgver}-${_build}-x86_64.pkg.tar.zst" -C "$pkgdir" \
+      --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE'
+  else
+    # ---- aarch64：官方只有 AppImage，解包后装到 /opt ----
+    local appdir="${pkgdir}/opt/venera-next"
+    install -d "$appdir"                 # 创建 /opt/venera-next 目标目录
+    cd "$srcdir"
+
+    # 给 AppImage 加执行权限，然后 --appimage-extract 解包到 squashfs-root/
+    # 这样运行时不依赖 FUSE，也不需要额外挂载
+    chmod +x "VeneraNext-${pkgver}+${_build}-aarch64.AppImage"
+    "./VeneraNext-${pkgver}+${_build}-aarch64.AppImage" --appimage-extract >/dev/null
+
+    # 把解包内容整体复制到 /opt/venera-next，再删掉临时目录
+    cp -a squashfs-root/. "$appdir/"
+    rm -rf squashfs-root
+
+    # 在 /usr/bin 建一个软链接，方便终端或桌面直接调用
+    install -d "$pkgdir/usr/bin"
+    ln -s "/opt/venera-next/AppRun" "$pkgdir/usr/bin/venera-next"
+
+    # 生成 .desktop 文件，让应用出现在启动器菜单里
+    install -d "$pkgdir/usr/share/applications"
+    cat > "$pkgdir/usr/share/applications/venera-next.desktop" <<EOF
+[Desktop Entry]
+Name=Venera-Next
+Exec=/usr/bin/venera-next %U
+Type=Application
+Terminal=false
+Categories=Graphics;Viewer;
+EOF
+    # 说明：AppImage 里若带图标，可以再加一段 find 复制到 hicolor；
+    # 不加也不影响启动，只是菜单里可能显示默认图标。
+  fi
+}

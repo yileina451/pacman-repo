@@ -22,7 +22,7 @@
 # 基本信息
 # ------------------------------------------------------------------------------
 pkgname=localai-launcher-bin
-pkgver=5.1.0
+pkgver=5.3.0
 pkgrel=1
 pkgdesc="Desktop Launcher for LocalAI (Electron, online)"
 arch=('x86_64')

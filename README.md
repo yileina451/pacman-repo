@@ -48,14 +48,33 @@ sudo pacman -S venera-next venerax
 ## 项目结构
 
 ```text
-Pacman-Repo/
-├── .github/workflows/build-repo.yml   # 自动构建与发布 pacman 仓库
-├── venera-next/PKGBUILD
-├── venerax/PKGBUILD
-├── 青简-FCITX5-git/PKGBUILD
-├── localai-launcher-bin/PKGBUILD
-└── README.md / README.en.md
+pacman-repo/
+├── .github/
+│   └── workflows/
+│       └── build-repo.yml           # GitHub Actions：自动构建、GPG 签名并发布 pacman 仓库
+├── .gitignore                       # 忽略本地构建产物和敏感文件
+├── install.sh                       # 一键配置脚本（校验公钥指纹、写入 pacman.conf、同步并安装 keyring）
+├── venera-next/
+│   └── PKGBUILD                     # Venera-Next 漫画阅读器
+├── venerax/
+│   └── PKGBUILD                     # VeneraX 增强版漫画阅读器
+├── qingjian-fcitx5-git/
+│   └── PKGBUILD                     # 青简输入法 Linux/Fcitx5 源码构建版
+├── localai-launcher-bin/
+│   └── PKGBUILD                     # LocalAI 桌面启动器
+├── yileina-keyring/
+│   ├── PKGBUILD                     # 仓库公钥 keyring 包
+│   ├── yileina-keyring.install      # 安装后自动执行 pacman-key --populate yileina
+│   └── yileina.gpg                  # 仓库 GPG 公钥（供用户下载与校验指纹）
+├── README.md                        # 中文说明文档
+└── README.en.md                     # English README
 ```
+
+构建产物发布在 Releases 的 `pacman-repo` 标签下，包含：
+
+- `yileina-repo.db` / `yileina-repo.db.sig`
+- `yileina-repo.db.tar.gz` / `yileina-repo.db.tar.gz.sig`
+- 各软件包的 `*.pkg.tar.zst` 及对应 `*.pkg.tar.zst.sig`
 
 ## 维护者
 

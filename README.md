@@ -11,6 +11,7 @@
 
 ```bash
 curl -fsSL https://yileina451.github.io/pacman-repo/install.sh | sudo sh
+```
 
 同步数据库并安装：
 

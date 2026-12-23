@@ -7,12 +7,10 @@ Packages are built automatically via GitHub Actions, and a pacman repository dat
 
 ## Usage
 
-Add the following to the end of `/etc/pacman.conf`:
+### One-line Setup (Recommended)
 
-```ini
-[yileina-repo]
-SigLevel = Optional TrustAll
-Server = https://github.com/yileina451/Pacman-Repo/releases/download/pacman-repo
+```bash
+curl -fsSL https://raw.githubusercontent.com/yileina451/pacman-repo/main/install.sh | sudo sh
 ```
 
 Sync and install:

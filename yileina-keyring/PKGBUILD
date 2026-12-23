@@ -2,24 +2,27 @@
 # Repository: https://github.com/yileina451/Pacman-Repo
 
 pkgname=yileina-keyring
-pkgver=20261222          # 日期，方便后续更新
+pkgver=20261222
 pkgrel=1
 pkgdesc="GPG keyring for the yileina pacman repository"
 arch=('any')
 url="https://github.com/yileina451/Pacman-Repo"
 license=('MIT')
+depends=('archlinux-keyring')
+install=yileina-keyring.install
 
-depends=('archlinux-keyring')   # 确保 pacman-key 的基础 keyring 已存在
-
-# 下面的文件名需要与你在 CI 中导出的公钥文件名一致
-source=("yileina-repo-key.asc")
-sha256sums=('SKIP')             # 首次构建时先用 SKIP，后续可填入真实值
+source=('yileina.gpg')
+sha256sums=('SKIP')
 
 package() {
-    install -Dm644 "$srcdir/yileina-repo-key.asc" \
-        "$pkgdir/usr/share/pacman/keyrings/yileina.gpg"
+  install -d "$pkgdir/usr/share/pacman/keyrings"
 
-    # 标记为受信任，这样 pacman 会自动信任该密钥，无需手动 lsign
-    install -Dm644 "$srcdir/yileina-repo-key.asc" \
-        "$pkgdir/usr/share/pacman/keyrings/yileina-trusted.gpg"
+  install -m644 "$srcdir/yileina.gpg" \
+    "$pkgdir/usr/share/pacman/keyrings/yileina.gpg"
+
+  install -m644 "$srcdir/yileina.gpg" \
+    "$pkgdir/usr/share/pacman/keyrings/yileina-trusted.gpg"
+
+  touch "$pkgdir/usr/share/pacman/keyrings/yileina-revoked"
+  chmod 644 "$pkgdir/usr/share/pacman/keyrings/yileina-revoked"
 }

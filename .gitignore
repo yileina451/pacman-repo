@@ -1,0 +1,7 @@
+src/
+pkg/
+built/
+*.pkg.tar.zst
+*.AppImage
+secret*
+*.private

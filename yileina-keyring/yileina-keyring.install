@@ -1,0 +1,7 @@
+post_install() {
+  pacman-key --populate yileina
+}
+
+post_upgrade() {
+  pacman-key --populate yileina
+}

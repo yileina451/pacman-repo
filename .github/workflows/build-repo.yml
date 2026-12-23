@@ -3,7 +3,9 @@ name: Build Pacman Repository
 on:
   push:
     paths:
-      - '*/PKGBUILD'
+      - '**/PKGBUILD'
+      - '**/*.install'
+      - '**/*.gpg'
       - '.github/workflows/build-repo.yml'
   workflow_dispatch:
 
@@ -19,12 +21,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup builder user and tools
+      - name: Setup tools and builder user
         run: |
-          pacman -Syu --noconfirm --needed base-devel git pacman-contrib sudo
+          pacman -Syu --noconfirm --needed base-devel git pacman-contrib sudo gnupg
           useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Import GPG private key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
+        run: |
+          mkdir -p /root/.gnupg
+          chmod 700 /root/.gnupg
+          echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
+          gpg --list-secret-keys --keyid-format LONG
 
       - name: Build all packages
         run: |
@@ -42,13 +53,32 @@ jobs:
             done
           '
 
-      - name: Create pacman repository database
+      - name: Sign packages and create signed repository database
+        env:
+          GPG_KEY_ID: ${{ secrets.ARCH_GPG_KEY_ID }}
+          GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
         run: |
-          chown -R builder:builder built
-          su - builder -c '
-            cd "'"$GITHUB_WORKSPACE"'/built"
-            repo-add yileina-repo.db.tar.gz *.pkg.tar.zst
-          '
+          set -e
+          cd built
+
+          for pkg in *.pkg.tar.zst; do
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASSPHRASE" \
+              --detach-sign -u "$GPG_KEY_ID" "$pkg"
+          done
+
+          repo-add yileina-repo.db.tar.gz *.pkg.tar.zst
+
+          rm -f yileina-repo.db yileina-repo.db.sig
+          cp yileina-repo.db.tar.gz yileina-repo.db
+
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASSPHRASE" \
+            --detach-sign -u "$GPG_KEY_ID" yileina-repo.db.tar.gz
+
+          cp yileina-repo.db.tar.gz.sig yileina-repo.db.sig
+
+          ls -lh
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -56,8 +86,11 @@ jobs:
           tag_name: pacman-repo
           name: Pacman Repository
           files: |
-            built/yileina-repo.db.tar.gz
             built/yileina-repo.db
+            built/yileina-repo.db.sig
+            built/yileina-repo.db.tar.gz
+            built/yileina-repo.db.tar.gz.sig
             built/*.pkg.tar.zst
+            built/*.pkg.tar.zst.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

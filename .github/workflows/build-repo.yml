@@ -34,7 +34,17 @@ jobs:
         run: |
           mkdir -p /root/.gnupg
           chmod 700 /root/.gnupg
-          echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
+
+          # 去掉复制时可能带进来的换行/空格，再 base64 解码导入
+          printf '%s' "$GPG_PRIVATE_KEY" | tr -d '\r\n ' | base64 -d | gpg --batch --import
+
+          # 自动从已导入的私钥提取主密钥指纹
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
+          echo "Imported KEY_ID=$KEY_ID"
+          test -n "$KEY_ID"
+
+          # 标记为绝对信任
+          printf '%s:6:\n' "$KEY_ID" | gpg --import-ownertrust
           gpg --list-secret-keys --keyid-format LONG
 
       - name: Build all packages
@@ -55,16 +65,23 @@ jobs:
 
       - name: Sign packages and create signed repository database
         env:
-          GPG_KEY_ID: ${{ secrets.ARCH_GPG_KEY_ID }}
           GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
         run: |
           set -e
           cd built
 
+          # 自动取当前密钥环里的私钥指纹，不再依赖 ARCH_GPG_KEY_ID
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
+          echo "Signing with KEY_ID=$KEY_ID"
+          test -n "$KEY_ID"
+
+          # 去掉密码短语可能带进来的换行
+          PASS=$(printf '%s' "$GPG_PASSPHRASE" | tr -d '\r\n')
+
           for pkg in *.pkg.tar.zst; do
             gpg --batch --yes --pinentry-mode loopback \
-              --passphrase "$GPG_PASSPHRASE" \
-              --detach-sign -u "$GPG_KEY_ID" "$pkg"
+              --passphrase "$PASS" \
+              --detach-sign -u "$KEY_ID" "$pkg"
           done
 
           repo-add yileina-repo.db.tar.gz *.pkg.tar.zst
@@ -73,8 +90,8 @@ jobs:
           cp yileina-repo.db.tar.gz yileina-repo.db
 
           gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$GPG_PASSPHRASE" \
-            --detach-sign -u "$GPG_KEY_ID" yileina-repo.db.tar.gz
+            --passphrase "$PASS" \
+            --detach-sign -u "$KEY_ID" yileina-repo.db.tar.gz
 
           cp yileina-repo.db.tar.gz.sig yileina-repo.db.sig
 

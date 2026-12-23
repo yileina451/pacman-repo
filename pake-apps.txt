@@ -1,0 +1,18 @@
+# 格式: name|url
+# name 必须小写，用作包名和可执行文件名
+weread|https://weread.qq.com
+grok|https://grok.com
+deepseek|https://chat.deepseek.com
+chatgpt|https://chatgpt.com
+gemini|https://gemini.google.com
+youtubemusic|https://music.youtube.com
+youtube|https://www.youtube.com
+lizhi|https://lizhi.turkyden.com/?from=pake
+programmusic|https://musicforprogramming.net/
+excalidraw|https://excalidraw.com
+xiaohongshu|https://www.xiaohongshu.com/explore
+notion|https://www.notion.so
+flomo|https://v.flomoapp.com/mine
+kimi|https://kimi.com
+doubao|https://www.doubao.com
+bilibili|https://www.bilibili.com

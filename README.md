@@ -7,13 +7,10 @@
 
 ## 快速使用
 
-在 `/etc/pacman.conf` 末尾添加：
+### 一键配置（推荐）
 
-```ini
-[yileina-repo]
-SigLevel = Optional TrustAll
-Server = https://github.com/yileina451/Pacman-Repo/releases/download/pacman-repo
-```
+```bash
+curl -fsSL https://yileina451.github.io/pacman-repo/install.sh | sudo sh
 
 同步数据库并安装：
 

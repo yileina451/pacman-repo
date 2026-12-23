@@ -48,14 +48,33 @@ If you want a package to be included in this repository:
 ## Repository Structure
 
 ```text
-Pacman-Repo/
-├── .github/workflows/build-repo.yml   # Automated build and pacman repo publishing
-├── venera-next/PKGBUILD
-├── venerax/PKGBUILD
-├── 青简-FCITX5-git/PKGBUILD
-├── localai-launcher-bin/PKGBUILD
-└── README.md / README.en.md
+pacman-repo/
+├── .github/
+│   └── workflows/
+│       └── build-repo.yml           # GitHub Actions: build, GPG-sign and publish the pacman repo
+├── .gitignore                       # Ignore local build artifacts and sensitive files
+├── install.sh                       # One-line setup script (fingerprint check, pacman.conf, sync & keyring)
+├── venera-next/
+│   └── PKGBUILD                     # Venera-Next comic reader
+├── venerax/
+│   └── PKGBUILD                     # VeneraX enhanced comic reader
+├── qingjian-fcitx5-git/
+│   └── PKGBUILD                     # Qingjian input method for Linux/Fcitx5 (source build)
+├── localai-launcher-bin/
+│   └── PKGBUILD                     # LocalAI desktop launcher
+├── yileina-keyring/
+│   ├── PKGBUILD                     # GPG keyring package for this repository
+│   ├── yileina-keyring.install      # Runs pacman-key --populate yileina on install
+│   └── yileina.gpg                  # Repository GPG public key (for download and fingerprint verification)
+├── README.md                        # Chinese README
+└── README.en.md                     # English README
 ```
+
+Build artifacts are published under the `pacman-repo` Release tag, including:
+
+- `yileina-repo.db` / `yileina-repo.db.sig`
+- `yileina-repo.db.tar.gz` / `yileina-repo.db.tar.gz.sig`
+- `*.pkg.tar.zst` and matching `*.pkg.tar.zst.sig` for each package
 
 ## Maintainer
 

@@ -1,4 +1,4 @@
-name: Build Pacman Repository
+name: Build Arch PKGBUILDs
 
 on:
   push:
@@ -6,17 +6,23 @@ on:
       - '**/PKGBUILD'
       - '**/*.install'
       - '**/*.gpg'
+      - 'scripts/publish-pacman-repo.sh'
       - '.github/workflows/build-repo.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: pacman-repo-publish
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v4
@@ -24,84 +30,41 @@ jobs:
       - name: Setup tools and builder user
         run: |
           pacman -Syu --noconfirm --needed base-devel git pacman-contrib sudo gnupg
-          useradd -m builder
+          useradd -m builder || true
           echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
-      - name: Import GPG private key
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
-        run: |
-          mkdir -p /root/.gnupg
-          chmod 700 /root/.gnupg
-
-          # 去掉复制时可能带进来的换行/空格，再 base64 解码导入
-          printf '%s' "$GPG_PRIVATE_KEY" | tr -d '\r\n ' | base64 -d | gpg --batch --import
-
-          # 自动从已导入的私钥提取主密钥指纹
-          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
-          echo "Imported KEY_ID=$KEY_ID"
-          test -n "$KEY_ID"
-
-          # 标记为绝对信任
-          printf '%s:6:\n' "$KEY_ID" | gpg --import-ownertrust
-          gpg --list-secret-keys --keyid-format LONG
-
-      - name: Build all packages
+      - name: Build all PKGBUILDs
         run: |
           mkdir -p built
           chown builder:builder built
           su - builder -c '
-            set -e
+            set -u
             cd "'"$GITHUB_WORKSPACE"'"
             for pkgdir in */; do
-              [[ -f "${pkgdir}PKGBUILD" ]] || continue
+              [ -f "${pkgdir}PKGBUILD" ] || continue
               echo "::group::Building ${pkgdir}"
-              (cd "$pkgdir" && makepkg -s --noconfirm --cleanbuild)
-              mv "$pkgdir"/*.pkg.tar.zst built/ 2>/dev/null || true
+              if (cd "$pkgdir" && makepkg -s --noconfirm --cleanbuild); then
+                mv "$pkgdir"/*.pkg.tar.zst built/ 2>/dev/null || true
+              else
+                echo "::warning::Failed building ${pkgdir}, skipping"
+              fi
               echo "::endgroup::"
             done
           '
 
-      - name: Sign packages and create signed repository database
+      - name: Sign and update pacman repo
         env:
+          GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
-        run: |
-          set -e
-          cd built
-
-          # 自动取当前密钥环里的私钥指纹，不再依赖 ARCH_GPG_KEY_ID
-          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
-          echo "Signing with KEY_ID=$KEY_ID"
-          test -n "$KEY_ID"
-
-          # 去掉密码短语可能带进来的换行
-          PASS=$(printf '%s' "$GPG_PASSPHRASE" | tr -d '\r\n')
-
-          for pkg in *.pkg.tar.zst; do
-            gpg --batch --yes --pinentry-mode loopback \
-              --passphrase "$PASS" \
-              --detach-sign -u "$KEY_ID" "$pkg"
-          done
-
-          repo-add yileina-repo.db.tar.gz *.pkg.tar.zst
-
-          rm -f yileina-repo.db yileina-repo.db.sig
-          cp yileina-repo.db.tar.gz yileina-repo.db
-
-          gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$PASS" \
-            --detach-sign -u "$KEY_ID" yileina-repo.db.tar.gz
-
-          cp yileina-repo.db.tar.gz.sig yileina-repo.db.sig
-
-          ls -lh
+        run: bash scripts/publish-pacman-repo.sh built
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pacman-repo
           name: Pacman Repository
+          overwrite_files: true
           files: |
             built/yileina-repo.db
             built/yileina-repo.db.sig

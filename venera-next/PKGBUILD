@@ -6,17 +6,17 @@
 # 同时用官方 aarch64 AppImage 给 ARM 机器用。
 #
 # 维护升级时只需要改三处：
-#   1) pkgver       -> Release 的版本号（v1.20.2 里的 1.20.2）
-#   2) _build       -> Release 资产文件名里的构建号（例如 259）
+#   1) pkgver       -> Release 的版本号（v1.21.0 里的 1.21.0）
+#   2) _build       -> Release 资产文件名里的构建号（例如 260）
 #   3) sha256sums_* -> 换成 Release 页面给出的新 sha256
 #      如果懒得手抄，可先写 ('SKIP')，然后运行 updpkgsums 自动填。
 # ==============================================================================
 
 pkgname=venera-next
-pkgver=1.20.2          # 版本号：对应 GitHub Release tag v1.20.2
-_build=259             # 构建号：官方资产文件名里的 -259 / +259，每次发版可能变
+pkgver=1.21.0          # 版本号：对应 GitHub Release tag v1.21.0
+_build=260             # 构建号：官方资产文件名里的 -260 / +260，每次发版可能变
 pkgrel=1               # 打包修订号：PKGBUILD 本身改动（非上游升级）时 +1
-pkgdesc="Cross-platform comic reader based on Flutter (Venera-Next)"
+pkgdesc="Venera-Next comic reader based on Flutter | 基于 Flutter 的 Venera-Next 漫画阅读器"
 arch=('x86_64' 'aarch64')   # 双架构：x86 用官方 Arch 包，ARM 用官方 AppImage
 url="https://github.com/CyrilPeng/Venera-Next"
 license=('GPL-3.0-or-later')
@@ -39,8 +39,8 @@ source_aarch64=("VeneraNext-${pkgver}+${_build}-aarch64.AppImage::https://github
 # 校验和：从 Release 资产列表里复制 sha256，架构一一对应。
 # 升级时若暂时不知道，可写 ('SKIP') 跳过校验，再跑 updpkgsums 自动生成。
 # ------------------------------------------------------------------------------
-sha256sums_x86_64=('28eacf45b7446b5799dbf72fa2d24fa2f112eaa8a9285dcb98246ab39fc02c8e')
-sha256sums_aarch64=('a1fd173a76363852c0fab9f890e4f4c919b7dafdcfd8ac4d997c2c3f4178d4be')
+sha256sums_x86_64=('9709a74ad40e554025cc0897033d04b57b117ff94be397fa7d8fe58353d4554d')
+sha256sums_aarch64=('26fb12a52897c8feb87d2cbfa61b8f4df7d10a0d178c923caaaab3ecbf25ff91')
 
 # ------------------------------------------------------------------------------
 # 打包阶段：makepkg 只会在当前机器架构对应的分支里执行

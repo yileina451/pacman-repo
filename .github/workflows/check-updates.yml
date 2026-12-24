@@ -1,0 +1,49 @@
+name: Check Upstream Updates
+
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y jq python3 curl
+
+      - name: Run all update checkers
+        run: |
+          chmod +x scripts/check-updates/*.sh || true
+          for s in scripts/check-updates/*.sh; do
+            [ -f "$s" ] || continue
+            echo "::group::Running $s"
+            bash "$s" || echo "::warning::$s failed"
+            echo "::endgroup::"
+          done
+
+      - name: Commit changes
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "chore: auto-update packages"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger build workflow
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-repo.yml --repo "${{ github.repository }}"

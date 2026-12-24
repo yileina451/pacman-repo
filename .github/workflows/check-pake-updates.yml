@@ -1,0 +1,61 @@
+name: Check Pake Updates
+
+on:
+  schedule:
+    - cron: '0 5 * * *'      # 每天 UTC 05:00
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pake-apps.txt'
+      - 'pake/_template/PKGBUILD.in'
+      - 'scripts/sync-pake-pkgbuilds.sh'
+      - '.github/workflows/check-pake-updates.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq python3 curl
+
+      - name: Sync Pake PKGBUILDs to latest pake-cli
+        run: |
+          PAKE_VERSION=$(curl -fsSL https://registry.npmjs.org/pake-cli/latest | jq -r '.version')
+          echo "Latest pake-cli: $PAKE_VERSION"
+          bash scripts/sync-pake-pkgbuilds.sh "$PAKE_VERSION"
+
+      - name: Commit changes
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add pake
+
+          if git diff --cached --quiet; then
+            echo "没有变化"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "chore(pake): sync PKGBUILDs"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Build Pake Apps
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run build-pake.yml --repo "${{ github.repository }}"

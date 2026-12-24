@@ -1,42 +1,18 @@
+# Maintainer: yileina451 <yileina451@users.noreply.github.com>
+# Repository: https://github.com/yileina451/pacman-repo
 # ==============================================================================
 # PKGBUILD - qingjian-fcitx5-git
 # 青简输入法 Linux/Fcitx5 官方支持版（源码构建）
-#
-# 维护信息：
-#   Maintainer : yileina451
-#   Repository : https://github.com/yileina451/pacman-repo
-#
-# 构建说明：
-#   1) prepare() 优先从 GitHub 克隆，20 秒超时或失败自动切 Gitee 镜像
-#   2) 运行官方 tools/release/data-fetch.sh 拉取词库/模型等运行资源
-#   3) build() 用 Cargo 构建后端与设置程序，用 CMake 构建 Fcitx5 插件
-#   4) package() 安装二进制、插件、资源、图标、desktop、systemd 用户服务
-#
-# 升级说明：
-#   - 本包虽然带 -git 后缀，但 pkgver 是静态值。
-#   - 上游有新版本或需要重新构建时：
-#       * 上游版本变化 -> 修改 pkgver
-#       * 仅 PKGBUILD 改动 -> pkgrel +1
-#   - 如果 GitHub Actions 有缓存，建议在重新构建时确保 src/ 是干净的
-#     （当前 workflow 已使用 --cleanbuild）。
 # ==============================================================================
 
-# ------------------------------------------------------------------------------
-# 基本信息
-# ------------------------------------------------------------------------------
 pkgname=qingjian-fcitx5-git
 pkgver=0.4.1
-pkgrel=4
-pkgdesc="青简输入法 Linux/Fcitx5 官方支持版（源码构建，GitHub/Gitee 智能下载）"
+pkgrel=5
+pkgdesc="Qingjian input method for Linux/Fcitx5 (source build) | 青简输入法 Linux/Fcitx5 源码构建版"
 arch=('x86_64')
 url="https://qingjian.app"
 license=('GPL-3.0-or-later')
 
-# ------------------------------------------------------------------------------
-# 依赖
-# 运行依赖：Fcitx5 本体、Qt/GTK 前端、配置工具、图标主题、OpenSSL/glibc
-# 构建依赖：git/cargo/cmake/pkgconf/nlohmann-json/python/curl/ECM
-# ------------------------------------------------------------------------------
 depends=(
   'fcitx5'
   'openssl'
@@ -58,40 +34,22 @@ makedepends=(
   'extra-cmake-modules'
 )
 
-# ------------------------------------------------------------------------------
-# 包替换与冲突
-# 避免与 AUR / 其他源里的同类青简包同时安装
-# ------------------------------------------------------------------------------
 provides=('qingjian-fcitx5')
 conflicts=(
   'qingjian-fcitx5'
+  'qingjian-fcitx5-bin'
   'fcitx5-qingjian'
   'fcitx5-qingjian-bin'
   'fcitx5-qingjian-git'
-  'qingjian-fcitx5-bin'
   'fcitx5-qingjian-git-debug'
 )
 
-# ------------------------------------------------------------------------------
-# 不生成 -debug 调试符号包
-# 避免与仓库中其他包的 .build-id 调试文件发生冲突
-# ------------------------------------------------------------------------------
 options=('!debug')
 
-# ------------------------------------------------------------------------------
-# 源文件与校验和
-# 本包不走 makepkg 的 source=() 下载，而是在 prepare() 中动态 git clone，
-# 这样可以在 GitHub 失败时自动切换到 Gitee 镜像。
-# 因此 source 与 sha256sums 留空。
-# ------------------------------------------------------------------------------
 source=()
 sha256sums=()
 
-# ------------------------------------------------------------------------------
-# prepare()：获取源码 + 拉取运行数据
-# ------------------------------------------------------------------------------
 prepare() {
-  # 如果上次已经克隆过，尝试 git pull 更新；失败也不中断后续流程
   if [ -d "$srcdir/qingjian" ]; then
       cd "$srcdir/qingjian"
       git pull || true
@@ -105,20 +63,14 @@ prepare() {
       fi
   fi
 
-  # 进入源码目录，运行官方脚本下载词库/模型等资源
   cd "$srcdir/qingjian"
   msg "正在运行官方数据获取脚本 tools/release/data-fetch.sh ..."
   bash tools/release/data-fetch.sh
 }
 
-# ------------------------------------------------------------------------------
-# build()：Cargo 构建后端和设置程序 + CMake 构建 Fcitx5 插件
-# ------------------------------------------------------------------------------
 build() {
   cd "$srcdir/qingjian"
 
-  # 优先使用 Cargo.lock 锁定的依赖（--frozen）；
-  # 如果上游更新导致 lock 不匹配，再退回普通 release 构建。
   cargo build --frozen --release \
     -p qingjian-linux-server \
     -p qingjian-settings \
@@ -126,7 +78,6 @@ build() {
       -p qingjian-linux-server \
       -p qingjian-settings
 
-  # 构建 Fcitx5 插件，安装前缀设为 /usr，关闭测试
   cmake -B "$srcdir/build-fcitx5" -S apps/linux/fcitx5 \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
@@ -134,31 +85,17 @@ build() {
   cmake --build "$srcdir/build-fcitx5"
 }
 
-# ------------------------------------------------------------------------------
-# package()：把构建产物安装进 $pkgdir
-# ------------------------------------------------------------------------------
 package() {
   cd "$srcdir/qingjian"
 
-  # 1. 二进制 + 兼容软链接
-  #    qingjian-linux-server 是实际服务端程序；
-  #    qingjian-server 是兼容旧调用方式的软链接。
   install -Dm755 target/release/qingjian-linux-server \
     "$pkgdir/usr/bin/qingjian-linux-server"
   ln -sf qingjian-linux-server "$pkgdir/usr/bin/qingjian-server"
   install -Dm755 target/release/qingjian-settings \
     "$pkgdir/usr/bin/qingjian-settings"
 
-  # 2. Fcitx5 插件
-  #    交给 CMake 安装，一次装全：
-  #      - /usr/lib/fcitx5/*.so
-  #      - /usr/share/fcitx5/addon/qingjian.conf
-  #      - /usr/share/fcitx5/inputmethod/qingjian.conf
   DESTDIR="$pkgdir" cmake --install "$srcdir/build-fcitx5"
 
-  # 3. 运行资源目录
-  #    data-fetch.sh 可能输出到 data / resources / assets 其中之一，
-  #    这里按优先级自动识别并复制到 /usr/share/qingjian/resources/。
   install -d "$pkgdir/usr/share/qingjian/resources/"
   local src_data=""
   for d in data resources assets; do
@@ -170,13 +107,9 @@ package() {
   if [ -n "$src_data" ]; then
     cp -r "$src_data"/* "$pkgdir/usr/share/qingjian/resources/"
   else
-    warning "未找到 data-fetch.sh 生成的数据目录（data/resources/assets 均不存在或为空）。"
+    warning "未找到 data-fetch.sh 生成的数据目录。"
   fi
 
-  # 4. 自适应软链接
-  #    程序按 $QINGJIAN_RESOURCES/data/generated/... 查找资源。
-  #    如果 resources/data 存在（压缩包带 data 层），软链接指向 resources/data；
-  #    否则（data-fetch.sh 输出无 data 层），指向 resources 本身。
   if [ -d "$pkgdir/usr/share/qingjian/resources/data" ]; then
     ln -sf resources/data "$pkgdir/usr/share/qingjian/data"
   else
@@ -186,8 +119,6 @@ package() {
     ln -sf resources/assets "$pkgdir/usr/share/qingjian/assets"
   fi
 
-  # 5. 图标
-  #    从 assets/icon/linux/hicolor 安装 8 个尺寸的 PNG 图标。
   local size
   for size in 16 22 24 32 48 64 128 256; do
     if [ -f "assets/icon/linux/hicolor/${size}x${size}/apps/qingjian.png" ]; then
@@ -197,9 +128,6 @@ package() {
     fi
   done
 
-  # 6. Desktop 文件
-  #    优先使用官方提供的 qingjian-settings.desktop；
-  #    如果仓库里没有，则手写一个兜底桌面项。
   if [ -f "apps/settings/linux/qingjian-settings.desktop" ]; then
     install -Dm644 "apps/settings/linux/qingjian-settings.desktop" \
       "$pkgdir/usr/share/applications/qingjian-settings.desktop"
@@ -217,9 +145,6 @@ Categories=Settings;Utility;
 EOF
   fi
 
-  # 7. systemd 用户服务
-  #    QINGJIAN_RESOURCES 指向 /usr/share/qingjian，
-  #    配合上面的 data / assets 软链接让程序找到资源。
   install -d "$pkgdir/usr/lib/systemd/user"
   cat > "$pkgdir/usr/lib/systemd/user/qingjian-server.service" <<'EOF'
 [Unit]
@@ -239,15 +164,11 @@ RestartSec=2
 WantedBy=default.target
 EOF
 
-  # 8. 服务自动启用
-  #    通过 user-preset 让新用户登录时自动启用 qingjian-server.service。
   install -d "$pkgdir/usr/lib/systemd/user-preset"
   printf 'enable qingjian-server.service\n' \
     > "$pkgdir/usr/lib/systemd/user-preset/50-qingjian.preset"
 
-  # 9. License 文件
-  install -Dm644 LICENSE \
-    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   if [ -f "assets/stroke/LICENSE-CNS11643.txt" ]; then
     install -Dm644 "assets/stroke/LICENSE-CNS11643.txt" \
       "$pkgdir/usr/share/licenses/$pkgname/LICENSE-CNS11643.txt"

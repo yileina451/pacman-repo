@@ -3,75 +3,43 @@
 # ==============================================================================
 # PKGBUILD - venerax
 # 官方 x86_64 提供预构建 Arch 包，aarch64 只有 AppImage。
-# 这里把 x86_64 的官方包重新封装，同时用 AppImage 给 ARM 机器用。
-#
-# 升级时改三处：
-#   1) pkgver       -> Release tag 的版本号（v3.0.6 里的 3.0.6）
-#   2) _build       -> 官方 Arch 包文件名里的构建号（例如 272）
-#   3) sha256sums_* -> Release 页面给出的新 sha256
-#      手抄麻烦时可先写 ('SKIP')，再跑 updpkgsums 自动填。
-#
-# 注意：VeneraX 的 AppImage 文件名**不带构建号**，
-#       而 x86_64 Arch 包文件名**带构建号**（-<build>）。
-#       两边命名规则不同，改 _build 时只影响 x86_64 的 URL。
 # ==============================================================================
 
 pkgname=venerax
 pkgver=3.0.6            # 版本号：对应 Release tag v3.0.6
 _build=272              # 构建号：仅用于拼 x86_64 Arch 包的文件名
 pkgrel=1                # 打包修订号：PKGBUILD 本身改动时 +1
-pkgdesc="Enhanced comic reader based on Venera, with AI translation and HarmonyOS support"
+pkgdesc="VeneraX enhanced comic reader with AI translation | VeneraX 增强版漫画阅读器，支持 AI 翻译"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Kyosee/VeneraX"
 license=('GPL-3.0-or-later')
-depends=('glibc')       # 预构建二进制硬依赖 glibc；GTK/WebKitGTK/ONNX 已打进包里
-options=('!debug')      # 不生成 -debug 调试符号包，避免与 venera-next-debug 冲突
+depends=('glibc')
+options=('!debug')
 
-# ------------------------------------------------------------------------------
-# 源文件
-# x86_64：官方 Arch 包，文件名 = VeneraX-<pkgver>-<build>-x86_64.pkg.tar.zst
-# aarch64：官方 AppImage，文件名 = VeneraX-<pkgver>-aarch64.AppImage（无 build 号）
-# 格式：本地文件名::下载URL，左边名字必须和 package() 里引用的完全一致。
-# ------------------------------------------------------------------------------
 source_x86_64=("VeneraX-${pkgver}-${_build}-x86_64.pkg.tar.zst::https://github.com/Kyosee/VeneraX/releases/download/v${pkgver}/VeneraX-${pkgver}-${_build}-x86_64.pkg.tar.zst")
 source_aarch64=("VeneraX-${pkgver}-aarch64.AppImage::https://github.com/Kyosee/VeneraX/releases/download/v${pkgver}/VeneraX-${pkgver}-aarch64.AppImage")
 
-# ------------------------------------------------------------------------------
-# 校验和：直接复制 Release 资产列表里的 sha256。
-# 升级时若暂时不知道，可写 ('SKIP') 跳过，构建时再 updpkgsums 自动补。
-# ------------------------------------------------------------------------------
 sha256sums_x86_64=('7589039ef3473eb0a2186db3972cc563418f6556417e158f11bbe2bbe0c7bd99')
 sha256sums_aarch64=('ae691eef8dcf78ca824fa24cd6f5dd1572a1bade19fadecdcc983fc3b36ddc0c')
 
-# ------------------------------------------------------------------------------
-# 打包阶段：makepkg 只会执行当前架构对应的分支
-# ------------------------------------------------------------------------------
 package() {
   if [[ "$CARCH" == "x86_64" ]]; then
-    # ---- x86_64：官方 Arch 包直接解压到 $pkgdir ----
-    # 必须排除 .PKGINFO/.BUILDINFO/.MTREE，
-    # 否则 makepkg 最后生成自己的元数据时会报“根目录找到 . 开头的文件”。
     bsdtar -xf "$srcdir/VeneraX-${pkgver}-${_build}-x86_64.pkg.tar.zst" -C "$pkgdir" \
       --exclude='.PKGINFO' --exclude='.BUILDINFO' --exclude='.MTREE'
   else
-    # ---- aarch64：官方只有 AppImage，解包后装到 /opt ----
     local appdir="${pkgdir}/opt/venerax"
     install -d "$appdir"
     cd "$srcdir"
 
-    # 加执行权限后 --appimage-extract，不依赖 FUSE
     chmod +x "VeneraX-${pkgver}-aarch64.AppImage"
     "./VeneraX-${pkgver}-aarch64.AppImage" --appimage-extract >/dev/null
 
-    # 把 squashfs-root 内容复制到 /opt/venerax，删掉临时目录
     cp -a squashfs-root/. "$appdir/"
     rm -rf squashfs-root
 
-    # 终端可调用的软链接
     install -d "$pkgdir/usr/bin"
     ln -s "/opt/venerax/AppRun" "$pkgdir/usr/bin/venerax"
 
-    # 桌面菜单项
     install -d "$pkgdir/usr/share/applications"
     cat > "$pkgdir/usr/share/applications/venerax.desktop" <<EOF
 [Desktop Entry]
@@ -81,14 +49,5 @@ Type=Application
 Terminal=false
 Categories=Graphics;Viewer;
 EOF
-
-    # 图标：AppImage 内若带 PNG，可复制到 hicolor；不加不影响启动，
-    # 只是菜单里可能显示默认图标。需要的话取消下面几行注释。
-    # local icon
-    # icon=$(find "$appdir" -maxdepth 3 -iname '*venera*.png' | head -n1)
-    # if [[ -n "$icon" ]]; then
-    #   install -d "$pkgdir/usr/share/icons/hicolor/256x256/apps"
-    #   cp "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/venerax.png"
-    # fi
   fi
 }

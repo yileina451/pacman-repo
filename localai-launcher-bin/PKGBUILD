@@ -22,7 +22,7 @@
 # 基本信息
 # ------------------------------------------------------------------------------
 pkgname=localai-launcher-bin
-pkgver=5.3.0
+pkgver=5.3.1
 pkgrel=1
 pkgdesc="Desktop Launcher for LocalAI (Electron, online)"
 arch=('x86_64')
@@ -59,7 +59,7 @@ options=('!strip' '!emptydirs' '!debug')
 #   后续稳定使用建议替换为真实 sha256，或在本地运行 updpkgsums 自动填写。
 # ------------------------------------------------------------------------------
 source=("LocalAI-Launcher-x86_64.AppImage::https://github.com/mudler/LocalAI/releases/download/v${pkgver}/LocalAI-Launcher-x86_64.AppImage")
-sha256sums=('SKIP')
+sha256sums=('dbdf2cfabcdbd7b1d2c71c7fc2122cf85fe529558e659c05d3fd2faa61337d86')
 
 # ------------------------------------------------------------------------------
 # package()：解包 AppImage 并安装到系统

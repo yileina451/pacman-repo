@@ -1,0 +1,185 @@
+# Maintainer: yileina451 <yileina451@users.noreply.github.com>
+# Repository: https://github.com/yileina451/pacman-repo
+# ==============================================================================
+# PKGBUILD - qingjian-fcitx5-bin
+# 青简输入法 Linux/Fcitx5 预编译版（由本仓库 GitHub Actions 从源码构建）
+#
+# 说明：
+#   - 本包不在用户本地编译，构建发生在 GitHub Actions 的 Arch 容器中
+#   - 使用上游对应 release tag 的源码，编译后发布 .pkg.tar.zst
+#   - 想自己本地源码编译的用户，请使用仓库里的 qingjian-fcitx5-git/PKGBUILD
+# ==============================================================================
+
+pkgname=qingjian-fcitx5-bin
+pkgver=0.4.1
+pkgrel=1
+pkgdesc="Qingjian input method for Linux/Fcitx5 (prebuilt from source) | 青简输入法 Linux/Fcitx5 预编译版（源码构建）"
+arch=('x86_64')
+url="https://qingjian.app"
+license=('GPL-3.0-or-later')
+
+depends=(
+  'fcitx5'
+  'openssl'
+  'gcc-libs'
+  'glibc'
+  'hicolor-icon-theme'
+  'fcitx5-qt'
+  'fcitx5-gtk'
+  'fcitx5-configtool'
+)
+makedepends=(
+  'git'
+  'cargo'
+  'cmake'
+  'pkgconf'
+  'nlohmann-json'
+  'python'
+  'curl'
+  'extra-cmake-modules'
+)
+
+provides=('qingjian-fcitx5')
+conflicts=(
+  'qingjian-fcitx5'
+  'qingjian-fcitx5-git'
+  'fcitx5-qingjian'
+  'fcitx5-qingjian-bin'
+  'fcitx5-qingjian-git'
+)
+
+options=('!debug')
+
+source=()
+sha256sums=()
+
+prepare() {
+  # 固定使用上游 release tag，避免构建到未发布 commit
+  local tag="v${pkgver}"
+  msg "正在克隆青简源码 tag ${tag}..."
+
+  rm -rf "$srcdir/qingjian"
+  if ! timeout 30 env GIT_TERMINAL_PROMPT=0 \
+      git clone --depth 1 --branch "$tag" \
+      https://github.com/qingjian-team/qingjian.git "$srcdir/qingjian"; then
+    msg "GitHub 克隆失败，切换到 Gitee 镜像..."
+    rm -rf "$srcdir/qingjian"
+    git clone --depth 1 --branch "$tag" \
+      https://gitee.com/qingjian-team/qingjian.git "$srcdir/qingjian"
+  fi
+
+  cd "$srcdir/qingjian"
+  msg "正在运行官方数据获取脚本 tools/release/data-fetch.sh ..."
+  bash tools/release/data-fetch.sh
+}
+
+build() {
+  cd "$srcdir/qingjian"
+
+  cargo build --frozen --release \
+    -p qingjian-linux-server \
+    -p qingjian-settings \
+    || cargo build --release \
+      -p qingjian-linux-server \
+      -p qingjian-settings
+
+  cmake -B "$srcdir/build-fcitx5" -S apps/linux/fcitx5 \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=OFF
+  cmake --build "$srcdir/build-fcitx5"
+}
+
+package() {
+  cd "$srcdir/qingjian"
+
+  install -Dm755 target/release/qingjian-linux-server \
+    "$pkgdir/usr/bin/qingjian-linux-server"
+  ln -sf qingjian-linux-server "$pkgdir/usr/bin/qingjian-server"
+  install -Dm755 target/release/qingjian-settings \
+    "$pkgdir/usr/bin/qingjian-settings"
+
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build-fcitx5"
+
+  install -d "$pkgdir/usr/share/qingjian/resources/"
+  local src_data=""
+  for d in data resources assets; do
+    if [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ]; then
+      src_data="$d"
+      break
+    fi
+  done
+  if [ -n "$src_data" ]; then
+    cp -r "$src_data"/* "$pkgdir/usr/share/qingjian/resources/"
+  else
+    warning "未找到 data-fetch.sh 生成的数据目录。"
+  fi
+
+  if [ -d "$pkgdir/usr/share/qingjian/resources/data" ]; then
+    ln -sf resources/data "$pkgdir/usr/share/qingjian/data"
+  else
+    ln -sf resources "$pkgdir/usr/share/qingjian/data"
+  fi
+  if [ -d "$pkgdir/usr/share/qingjian/resources/assets" ]; then
+    ln -sf resources/assets "$pkgdir/usr/share/qingjian/assets"
+  fi
+
+  local size
+  for size in 16 22 24 32 48 64 128 256; do
+    if [ -f "assets/icon/linux/hicolor/${size}x${size}/apps/qingjian.png" ]; then
+      install -Dm644 \
+        "assets/icon/linux/hicolor/${size}x${size}/apps/qingjian.png" \
+        "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/qingjian.png"
+    fi
+  done
+
+  if [ -f "apps/settings/linux/qingjian-settings.desktop" ]; then
+    install -Dm644 "apps/settings/linux/qingjian-settings.desktop" \
+      "$pkgdir/usr/share/applications/qingjian-settings.desktop"
+  else
+    install -d "$pkgdir/usr/share/applications"
+    cat > "$pkgdir/usr/share/applications/qingjian-settings.desktop" <<'EOF'
+[Desktop Entry]
+Name=青简设置
+Comment=青简输入法设置
+Exec=/usr/bin/qingjian-settings
+Icon=qingjian
+Terminal=false
+Type=Application
+Categories=Settings;Utility;
+EOF
+  fi
+
+  install -d "$pkgdir/usr/lib/systemd/user"
+  cat > "$pkgdir/usr/lib/systemd/user/qingjian-server.service" <<'EOF'
+[Unit]
+Description=青简输入法 Server
+Documentation=https://qingjian.app
+After=graphical-session.target
+ConditionUser=!@system
+
+[Service]
+Environment="QINGJIAN_RESOURCES=/usr/share/qingjian"
+Type=simple
+ExecStart=/usr/bin/qingjian-linux-server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+
+  install -d "$pkgdir/usr/lib/systemd/user-preset"
+  printf 'enable qingjian-server.service\n' \
+    > "$pkgdir/usr/lib/systemd/user-preset/50-qingjian.preset"
+
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  if [ -f "assets/stroke/LICENSE-CNS11643.txt" ]; then
+    install -Dm644 "assets/stroke/LICENSE-CNS11643.txt" \
+      "$pkgdir/usr/share/licenses/$pkgname/LICENSE-CNS11643.txt"
+  fi
+  if [ -f "assets/emoji/LICENSE-unicode.txt" ]; then
+    install -Dm644 "assets/emoji/LICENSE-unicode.txt" \
+      "$pkgdir/usr/share/licenses/$pkgname/LICENSE-unicode.txt"
+  fi
+}

@@ -6,6 +6,7 @@ on:
       - '**/PKGBUILD'
       - '**/*.install'
       - '**/*.gpg'
+      - 'release-targets.txt'
       - 'scripts/publish-pacman-repo.sh'
       - '.github/workflows/build-repo.yml'
   workflow_dispatch:
@@ -29,7 +30,7 @@ jobs:
 
       - name: Setup tools and builder user
         run: |
-          pacman -Syu --noconfirm --needed base-devel git pacman-contrib sudo gnupg
+          pacman -Syu --noconfirm --needed base-devel git pacman-contrib sudo gnupg github-cli
           useradd -m builder || true
           echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
@@ -43,6 +44,13 @@ jobs:
             cd "'"$GITHUB_WORKSPACE"'"
             for pkgdir in */; do
               [ -f "${pkgdir}PKGBUILD" ] || continue
+
+              # qingjian-fcitx5-git 只保留给用户本地源码构建，不在 CI 发布
+              if [ "$pkgdir" = "qingjian-fcitx5-git/" ]; then
+                echo "::notice::Skipping qingjian-fcitx5-git (local source build only)"
+                continue
+              fi
+
               echo "::group::Building ${pkgdir}"
               if (cd "$pkgdir" && makepkg -s --noconfirm --cleanbuild); then
                 mv "$pkgdir"/*.pkg.tar.zst built/ 2>/dev/null || true
@@ -52,6 +60,7 @@ jobs:
               echo "::endgroup::"
             done
           '
+          ls -lh built
 
       - name: Sign and update pacman repo
         env:
@@ -59,7 +68,7 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
         run: bash scripts/publish-pacman-repo.sh built
 
-      - name: Publish to GitHub Releases
+      - name: Publish to pacman-repo Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: pacman-repo
@@ -74,3 +83,64 @@ jobs:
             built/*.pkg.tar.zst.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish versioned Releases from release-targets.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -f release-targets.txt ]; then
+            echo "::notice::release-targets.txt not found, skip versioned releases"
+            exit 0
+          fi
+
+          while IFS='|' read -r name title_prefix pkg_name tag_prefix make_latest; do
+            name=$(echo "$name" | xargs)
+            [ -z "$name" ] && continue
+            [[ "$name" == \#* ]] && continue
+
+            title_prefix=$(echo "$title_prefix" | xargs)
+            pkg_name=$(echo "$pkg_name" | xargs)
+            tag_prefix=$(echo "$tag_prefix" | xargs)
+            make_latest=$(echo "$make_latest" | xargs)
+
+            shopt -s nullglob
+            files=(built/${pkg_name}-*.pkg.tar.zst built/${pkg_name}-*.pkg.tar.zst.sig)
+            shopt -u nullglob
+
+            if [ ${#files[@]} -eq 0 ]; then
+              echo "::notice::No built files for ${pkg_name}, skipping ${name}"
+              continue
+            fi
+
+            first_pkg=$(ls built/${pkg_name}-*.pkg.tar.zst | head -n1)
+            rest="${first_pkg#built/${pkg_name}-}"
+            ver="${rest%%-*}"
+
+            tag="${tag_prefix}${ver}-r${RUN_NUMBER}"
+            title="${title_prefix} ${ver} (build ${RUN_NUMBER})"
+            notes="Automated build ${RUN_NUMBER} for ${pkg_name} ${ver}"
+
+            echo "::group::Releasing ${name}: ${tag}"
+            if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+              gh release upload "$tag" "${files[@]}" --clobber --repo "$REPO"
+            else
+              if [ "$make_latest" = "true" ]; then
+                gh release create "$tag" "${files[@]}" \
+                  --repo "$REPO" \
+                  --title "$title" \
+                  --notes "$notes" \
+                  --latest
+              else
+                gh release create "$tag" "${files[@]}" \
+                  --repo "$REPO" \
+                  --title "$title" \
+                  --notes "$notes" \
+                  --latest=false
+              fi
+            fi
+            echo "::endgroup::"
+          done < release-targets.txt

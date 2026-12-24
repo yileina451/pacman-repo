@@ -1,0 +1,267 @@
+name: Build Pake Apps
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pake/**/PKGBUILD'
+      - 'pake/_template/PKGBUILD.in'
+      - 'pake-apps.txt'
+      - 'pake/.pake-version'
+      - 'scripts/sync-pake-pkgbuilds.sh'
+      - '.github/workflows/build-pake.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pacman-repo-publish
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.meta.outputs.matrix }}
+      pake_version: ${{ steps.meta.outputs.pake_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        run: |
+          set -euo pipefail
+
+          if [ -f pake/.pake-version ]; then
+            PAKE_VERSION=$(cat pake/.pake-version)
+          else
+            PAKE_VERSION=$(grep -h '^pkgver=' pake/*/PKGBUILD 2>/dev/null | head -n1 | cut -d= -f2 | xargs)
+          fi
+          echo "pake_version=$PAKE_VERSION" >> "$GITHUB_OUTPUT"
+
+          MATRIX=$(grep -vE '^\s*(#|$)' pake-apps.txt | \
+            awk -F'|' '{
+              gsub(/^[ \t]+|[ \t]+$/, "", $1);
+              gsub(/^[ \t]+|[ \t]+$/, "", $2);
+              printf "{\"name\":\"%s\",\"url\":\"%s\"}\n", $1, $2
+            }' | jq -s -c '.')
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  build-pake-arch:
+    needs: prepare
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        app: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Arch and Pake deps
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git nodejs npm rust cargo \
+            webkit2gtk-4.1 gtk3 librsvg openssl \
+            patchelf pkgconf dpkg fakeroot xdotool \
+            libayatana-appindicator alsa-lib \
+            sudo gnupg
+
+          useradd -m builder || true
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+          mkdir -p /home/builder/.cargo /home/builder/.npm
+          chown -R builder:builder /home/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /home/builder/.cargo/registry
+            /home/builder/.cargo/git
+            /home/builder/.npm
+          key: pake-arch-${{ needs.prepare.outputs.pake_version }}
+
+      - name: Build Arch package via makepkg
+        env:
+          APP_NAME: ${{ matrix.app.name }}
+        run: |
+          set -euo pipefail
+          APP_DIR="$GITHUB_WORKSPACE/pake/${APP_NAME}"
+          if [ ! -f "$APP_DIR/PKGBUILD" ]; then
+            echo "::warning::pake/${APP_NAME}/PKGBUILD 不存在，跳过。请运行 scripts/sync-pake-pkgbuilds.sh"
+            exit 0
+          fi
+
+          mkdir -p "arch-out/${APP_NAME}"
+          chown -R builder:builder arch-out
+
+          if su - builder -c "
+            set -e
+            cd '$APP_DIR'
+            makepkg -s --noconfirm --cleanbuild
+            mv *.pkg.tar.zst '$GITHUB_WORKSPACE/arch-out/${APP_NAME}/'
+          "; then
+            ls -lh "arch-out/${APP_NAME}"
+          else
+            echo "::warning::makepkg failed for ${APP_NAME}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pake-arch-${{ matrix.app.name }}
+          path: arch-out/
+          if-no-files-found: warn
+          retention-days: 1
+
+  build-pake-dist:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        app: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ubuntu deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libxdo-dev patchelf \
+            build-essential curl wget file libssl-dev \
+            rpm dpkg-dev fakeroot
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.npm
+          key: pake-dist-${{ needs.prepare.outputs.pake_version }}
+
+      - name: Install pake-cli
+        run: npm install -g pake-cli@${{ needs.prepare.outputs.pake_version }}
+
+      - name: Build .deb and .rpm
+        env:
+          APP_NAME: ${{ matrix.app.name }}
+          APP_URL: ${{ matrix.app.url }}
+          PAKE_VERSION: ${{ needs.prepare.outputs.pake_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-out
+
+          if ! pake "$APP_URL" \
+              --name "$APP_NAME" \
+              --app-version "$PAKE_VERSION" \
+              --targets deb,rpm; then
+            echo "::warning::Pake dist build failed for $APP_NAME"
+            exit 0
+          fi
+
+          find . -type f \( -iname '*.deb' -o -iname '*.rpm' \) \
+            -exec cp -v {} dist-out/ \;
+          ls -lh dist-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pake-dist-${{ matrix.app.name }}
+          path: dist-out/
+          if-no-files-found: warn
+          retention-days: 1
+
+  publish:
+    needs: [prepare, build-pake-arch, build-pake-dist]
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    timeout-minutes: 90
+    env:
+      PAKE_VERSION: ${{ needs.prepare.outputs.pake_version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pake-arch-*
+          path: arch-artifacts/
+          merge-multiple: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pake-dist-*
+          path: dist-artifacts/
+          merge-multiple: false
+
+      - name: Setup tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel pacman-contrib sudo gnupg
+          useradd -m builder || true
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+
+      - name: Collect Arch packages
+        run: |
+          set -euo pipefail
+          mkdir -p built
+          find arch-artifacts -type f -name '*.pkg.tar.zst' \
+            -exec cp -v {} built/ \;
+          ls -lh built
+
+      - name: Sign and update pacman repo
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
+        run: bash scripts/publish-pacman-repo.sh built
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+
+          find built -maxdepth 1 -type f \
+            \( -name '*.pkg.tar.zst' -o -name '*.pkg.tar.zst.sig' \) \
+            -exec cp -v {} release-assets/ \;
+
+          find dist-artifacts -type f \
+            \( -iname '*.deb' -o -iname '*.rpm' \) \
+            -exec cp -v {} release-assets/ \;
+
+          ls -lh release-assets
+
+      - name: Publish to pacman-repo Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pacman-repo
+          name: Pacman Repository
+          overwrite_files: true
+          files: |
+            built/yileina-repo.db
+            built/yileina-repo.db.sig
+            built/yileina-repo.db.tar.gz
+            built/yileina-repo.db.tar.gz.sig
+            built/*.pkg.tar.zst
+            built/*.pkg.tar.zst.sig
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Pake versioned Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pake-v${{ env.PAKE_VERSION }}-r${{ github.run_number }}
+          name: Pake ${{ env.PAKE_VERSION }} (build ${{ github.run_number }})
+          files: release-assets/*
+          overwrite_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

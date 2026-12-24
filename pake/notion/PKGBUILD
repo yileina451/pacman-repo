@@ -1,0 +1,98 @@
+# Maintainer: yileina451 <yileina451@users.noreply.github.com>
+# Repository: https://github.com/yileina451/pacman-repo
+# 此文件由 scripts/sync-pake-pkgbuilds.sh 根据 pake/_template/PKGBUILD.in 生成
+# 不要直接手改，改模板后重新运行同步脚本
+
+pkgname=pake-notion
+pkgver=3.23.0
+pkgrel=1
+pkgdesc="Notion desktop app via Pake | Notion 桌面客户端（Pake）"
+arch=('x86_64')
+url="https://www.notion.so"
+license=('MIT')
+
+depends=(
+  'glibc'
+  'gcc-libs'
+  'gtk3'
+  'webkit2gtk-4.1'
+  'hicolor-icon-theme'
+  'libayatana-appindicator'
+  'alsa-lib'
+)
+
+makedepends=(
+  'nodejs'
+  'npm'
+  'rust'
+  'cargo'
+  'pkgconf'
+  'patchelf'
+  'openssl'
+  'librsvg'
+  'dpkg'
+  'fakeroot'
+  'xdotool'
+  'base-devel'
+)
+
+options=('!debug' '!strip')
+
+source=()
+sha256sums=()
+
+build() {
+  cd "$srcdir"
+
+  export npm_config_cache="$HOME/.npm"
+  npm install --prefix "$srcdir/npm" "pake-cli@${pkgver}"
+  export PATH="$srcdir/npm/node_modules/.bin:$PATH"
+
+  # 用 deb target 触发 Linux 源码编译；产物 deb 不发布，只取编译出的二进制
+  pake "https://www.notion.so" \
+    --name "notion" \
+    --app-version "${pkgver}" \
+    --targets deb
+
+  local bin=""
+  while IFS= read -r f; do
+    if [ -f "$f" ] && head -c 4 "$f" | od -An -tx1 | grep -q '7f 45 4c 46'; then
+      bin="$f"
+      break
+    fi
+  done < <(find "$srcdir" -type f -path '*/target/release/*' -executable \
+             ! -path "$srcdir/npm/*" 2>/dev/null || true)
+
+  if [ -z "$bin" ]; then
+    echo "pake 构建失败：未找到编译出的 ELF 二进制"
+    exit 1
+  fi
+
+  echo "$bin" > "$srcdir/binary-path"
+}
+
+package() {
+  local bin
+  bin=$(cat "$srcdir/binary-path")
+
+  install -Dm755 "$bin" "$pkgdir/usr/bin/notion"
+
+  install -d "$pkgdir/usr/share/applications"
+  cat > "$pkgdir/usr/share/applications/pake-notion.desktop" <<DESKEOF
+[Desktop Entry]
+Name=Notion
+Comment=Notion 桌面客户端（Pake）
+Exec=/usr/bin/notion %U
+Icon=pake-notion
+Terminal=false
+Type=Application
+Categories=Network;Utility;
+DESKEOF
+
+  local icon
+  icon=$(find "$srcdir" -type f -path '*src-tauri/icons*' -iname '*.png' 2>/dev/null | head -n1 || true)
+  if [ -n "$icon" ]; then
+    install -d "$pkgdir/usr/share/icons/hicolor/256x256/apps"
+    cp "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pake-notion.png"
+  fi
+}

@@ -1,0 +1,11 @@
+# name：逻辑名，仅用于日志
+
+# title_prefix：Release 标题前缀
+
+# pkg_name：用于匹配 built/<pkg_name>-*.pkg.tar.zst
+
+# tag_prefix：tag 前缀，最终 tag 为 <tag_prefix><ver>-r<run_number>
+
+# make_latest：是否标记为 Latest，目前统一 false
+# name|title_prefix|pkg_name|tag_prefix|make_latest
+qingjian|Qingjian|qingjian-fcitx5-bin|qingjian-v|false

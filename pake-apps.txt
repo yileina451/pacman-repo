@@ -1,18 +1,54 @@
-# 格式: name|url
-# name 必须小写，用作包名和可执行文件名
-weread|https://weread.qq.com
-grok|https://grok.com
-deepseek|https://chat.deepseek.com
-chatgpt|https://chatgpt.com
-gemini|https://gemini.google.com
-youtubemusic|https://music.youtube.com
-youtube|https://www.youtube.com
-lizhi|https://lizhi.turkyden.com/?from=pake
-programmusic|https://musicforprogramming.net/
-excalidraw|https://excalidraw.com
-xiaohongshu|https://www.xiaohongshu.com/explore
-notion|https://www.notion.so
-flomo|https://v.flomoapp.com/mine
-kimi|https://kimi.com
-doubao|https://www.doubao.com
-bilibili|https://www.bilibili.com
+# ==============================================================================
+# pake-apps.txt - Pake 网页客户端清单
+# ==============================================================================
+#
+# 每行格式（用 | 分隔，不能少列）：
+#   name|url|display_name|english_desc|chinese_desc
+#
+# 各列说明：
+#   1. name
+#      小写英文/数字/连字符，作为包名后缀和命令名。
+#      Arch 包名会生成 pake-<name>，安装后终端命令也是 <name>。
+#      示例：bilibili -> 包名 pake-bilibili，命令 bilibili。
+#
+#   2. url
+#      网页地址，Pake 会把这个网址封装成桌面客户端。
+#
+#   3. display_name
+#      桌面菜单、窗口里显示的应用名称，可以带空格或中文。
+#
+#   4. english_desc
+#      英文简介，写入 PKGBUILD 的 pkgdesc 英文部分。
+#
+#   5. chinese_desc
+#      中文简介，写入 PKGBUILD 的 pkgdesc 中文部分，
+#      方便 pacman -Ss 用中文搜索。
+#
+# 新增应用流程：
+#   1) 在本文件末尾加一行，保证 5 列用 | 分隔
+#   2) 提交并 push
+#   3) Check Pake Updates 会自动运行 scripts/sync-pake-pkgbuilds.sh
+#   4) 自动生成 pake/<name>/PKGBUILD，并触发 Build Pake Apps 构建
+#
+# 删除应用：
+#   从本文件删掉对应行后，脚本不会自动删除旧的 pake/<name>/ 目录，
+#   需要手动 rm -rf pake/<name>。
+#
+# ==============================================================================
+
+weread|https://weread.qq.com|WeRead|WeRead desktop app via Pake|微信读书桌面客户端（Pake）
+grok|https://grok.com|Grok|Grok desktop app via Pake|Grok 桌面客户端（Pake）
+deepseek|https://chat.deepseek.com|DeepSeek|DeepSeek desktop app via Pake|DeepSeek 桌面客户端（Pake）
+chatgpt|https://chatgpt.com|ChatGPT|ChatGPT desktop app via Pake|ChatGPT 桌面客户端（Pake）
+gemini|https://gemini.google.com|Gemini|Gemini desktop app via Pake|Gemini 桌面客户端（Pake）
+youtubemusic|https://music.youtube.com|YouTube Music|YouTube Music desktop app via Pake|YouTube Music 桌面客户端（Pake）
+youtube|https://www.youtube.com|YouTube|YouTube desktop app via Pake|YouTube 桌面客户端（Pake）
+lizhi|https://lizhi.turkyden.com/?from=pake|LiZhi FM|LiZhi FM desktop app via Pake|荔枝 FM 桌面客户端（Pake）
+programmusic|https://musicforprogramming.net/|Music for Programming|Music for Programming desktop app via Pake|Music for Programming 桌面客户端（Pake）
+excalidraw|https://excalidraw.com|Excalidraw|Excalidraw desktop app via Pake|Excalidraw 桌面客户端（Pake）
+xiaohongshu|https://www.xiaohongshu.com/explore|Xiaohongshu|Xiaohongshu desktop app via Pake|小红书桌面客户端（Pake）
+notion|https://www.notion.so|Notion|Notion desktop app via Pake|Notion 桌面客户端（Pake）
+flomo|https://v.flomoapp.com/mine|Flomo|Flomo desktop app via Pake|Flomo 桌面客户端（Pake）
+kimi|https://kimi.com|Kimi|Kimi desktop app via Pake|Kimi 桌面客户端（Pake）
+doubao|https://www.doubao.com|Doubao|Doubao desktop app via Pake|豆包桌面客户端（Pake）
+bilibili|https://www.bilibili.com|Bilibili|Bilibili desktop app via Pake|哔哩哔哩桌面客户端（Pake）

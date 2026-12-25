@@ -20,7 +20,6 @@ sudo pacman -Syu
 sudo pacman -S venera-next venerax
 ```
 
-> 目前仓库暂未启用 GPG 强制校验，因此使用 `Optional TrustAll`。启用签名后会更新此处配置。
 
 ## 收录软件包
 

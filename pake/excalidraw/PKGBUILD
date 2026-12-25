@@ -36,7 +36,8 @@ makedepends=(
   'base-devel'
 )
 
-options=('!debug' '!strip')
+# 关键：禁用 LTO，避免 ring C/汇编对象变成 LTO bitcode 后链接丢符号
+options=('!debug' '!strip' '!lto')
 
 source=()
 sha256sums=()
@@ -44,7 +45,11 @@ sha256sums=()
 build() {
   cd "$srcdir"
 
-  # 避免 makepkg 默认的 lld 链接 ring 时出现未定义符号
+  # 清掉 makepkg 注入的 LTO/优化标志，避免影响 ring 汇编对象
+  unset CFLAGS CXXFLAGS LDFLAGS RUSTFLAGS
+  export CFLAGS="-O2 -pipe"
+  export CXXFLAGS="-O2 -pipe"
+  export LDFLAGS=""
   export CC=gcc
   export CXX=g++
   export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/usr/bin/gcc
@@ -52,7 +57,21 @@ build() {
 
   export npm_config_cache="$HOME/.npm"
   npm install --prefix "$srcdir/npm" "pake-cli@${pkgver}"
-  export PATH="$srcdir/npm/node_modules/.bin:$PATH"
+
+  # 长期建议：构建前自动把锁定的 ring 升级到 0.17.15+（修复已知链接问题）
+  mkdir -p "$srcdir/bin"
+  cat > "$srcdir/bin/cargo" <<'EOF'
+#!/bin/sh
+if [ -f Cargo.lock ]; then
+  /usr/bin/cargo update -p ring --offline 2>/dev/null \
+    || /usr/bin/cargo update -p ring 2>/dev/null \
+    || true
+fi
+exec /usr/bin/cargo "$@"
+EOF
+  chmod +x "$srcdir/bin/cargo"
+
+  export PATH="$srcdir/bin:$srcdir/npm/node_modules/.bin:$PATH"
 
   pake "https://excalidraw.com" \
     --name "excalidraw" \
@@ -61,7 +80,6 @@ build() {
 
   local bin=""
 
-  # 优先匹配 pake-cli 里 Tauri 编译出的主二进制
   for candidate in \
     "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake" \
     "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake-excalidraw" \
@@ -76,7 +94,6 @@ build() {
     fi
   done
 
-  # 回退：在 target/release 下找任意 ELF 可执行文件
   if [ -z "$bin" ]; then
     while IFS= read -r f; do
       if [ -f "$f" ] && head -c 4 "$f" | od -An -tx1 | grep -q '7f 45 4c 46'; then
@@ -84,7 +101,8 @@ build() {
         break
       fi
     done < <(find "$srcdir" /tmp -type f -path '*/target/release/*' -executable \
-               ! -path '*/target/release/deps/*' 2>/dev/null || true)
+               ! -path '*/target/release/deps/*' \
+               ! -path '*/target/release/build/*' 2>/dev/null || true)
   fi
 
   if [ -z "$bin" ]; then
@@ -115,7 +133,7 @@ Categories=Network;Utility;
 DESKEOF
 
   local icon
-  icon=$(find "$srcdir" /tmp -type f -path '*src-tauri*icons*' -iname '*.png' 2>/dev/null | head -n1 || true)
+  icon=$(find "$srcdir" /tmp -type f -path '*src-tauri*' \( -iname "*excalidraw*.png" -o -iname '*.png' \) 2>/dev/null | head -n1 || true)
   if [ -n "$icon" ]; then
     install -d "$pkgdir/usr/share/icons/hicolor/256x256/apps"
     cp "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pake-excalidraw.png"

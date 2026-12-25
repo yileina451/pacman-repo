@@ -20,7 +20,6 @@ sudo pacman -Syu
 sudo pacman -S venera-next venerax
 ```
 
-> GPG signature enforcement is currently not enabled, so `Optional TrustAll` is used. This section will be updated if signing is enabled.
 
 ## Included Packages
 

@@ -76,7 +76,7 @@ fi
 
 # ---- 同步数据库并安装 keyring ----
 echo "==> 同步 pacman 数据库..."
-pacman -Syu --noconfirm
+pacman -Sy --noconfirm
 
 echo "==> 安装 yileina-keyring..."
 pacman -S --needed --noconfirm yileina-keyring

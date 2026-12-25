@@ -2,13 +2,15 @@ name: Build Pake Apps
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 0'
   push:
     paths:
       - 'pake/**/PKGBUILD'
       - 'pake/_template/PKGBUILD.in'
       - 'pake-apps.txt'
       - 'pake/.pake-version'
-      - 'scripts/sync-pake-pkgbuilds.sh'
+      - 'scripts/publish-pacman-repo.sh'
       - '.github/workflows/build-pake.yml'
 
 permissions:
@@ -30,7 +32,6 @@ jobs:
       - id: meta
         run: |
           set -euo pipefail
-
           if [ -f pake/.pake-version ]; then
             PAKE_VERSION=$(cat pake/.pake-version)
           else
@@ -90,29 +91,26 @@ jobs:
           set -euo pipefail
           APP_DIR="$GITHUB_WORKSPACE/pake/${APP_NAME}"
           if [ ! -f "$APP_DIR/PKGBUILD" ]; then
-            echo "::warning::pake/${APP_NAME}/PKGBUILD 不存在，跳过。请运行 scripts/sync-pake-pkgbuilds.sh"
-            exit 0
+            echo "::error::pake/${APP_NAME}/PKGBUILD 不存在"
+            exit 1
           fi
 
           mkdir -p "arch-out/${APP_NAME}"
           chown -R builder:builder arch-out
 
-          if su - builder -c "
+          su - builder -c "
             set -e
             cd '$APP_DIR'
             makepkg -s --noconfirm --cleanbuild
             mv *.pkg.tar.zst '$GITHUB_WORKSPACE/arch-out/${APP_NAME}/'
-          "; then
-            ls -lh "arch-out/${APP_NAME}"
-          else
-            echo "::warning::makepkg failed for ${APP_NAME}"
-          fi
+          "
+          ls -lh "arch-out/${APP_NAME}"
 
       - uses: actions/upload-artifact@v4
         with:
           name: pake-arch-${{ matrix.app.name }}
           path: arch-out/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 1
 
   build-pake-dist:
@@ -213,6 +211,10 @@ jobs:
       - name: Collect Arch packages
         run: |
           set -euo pipefail
+          if [ ! -d arch-artifacts ]; then
+            echo "::error::arch-artifacts 不存在：build-pake-arch 没有上传任何产物"
+            exit 1
+          fi
           mkdir -p built
           find arch-artifacts -type f -name '*.pkg.tar.zst' \
             -exec cp -v {} built/ \;
@@ -233,9 +235,11 @@ jobs:
             \( -name '*.pkg.tar.zst' -o -name '*.pkg.tar.zst.sig' \) \
             -exec cp -v {} release-assets/ \;
 
-          find dist-artifacts -type f \
-            \( -iname '*.deb' -o -iname '*.rpm' \) \
-            -exec cp -v {} release-assets/ \;
+          if [ -d dist-artifacts ]; then
+            find dist-artifacts -type f \
+              \( -iname '*.deb' -o -iname '*.rpm' \) \
+              -exec cp -v {} release-assets/ \;
+          fi
 
           ls -lh release-assets
 

@@ -44,27 +44,52 @@ sha256sums=()
 build() {
   cd "$srcdir"
 
+  # 避免 makepkg 默认的 lld 链接 ring 时出现未定义符号
+  export CC=gcc
+  export CXX=g++
+  export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/usr/bin/gcc
+  export CARGO_ENCODED_RUSTFLAGS="-Clink-arg=-fuse-ld=bfd"
+
   export npm_config_cache="$HOME/.npm"
   npm install --prefix "$srcdir/npm" "pake-cli@${pkgver}"
   export PATH="$srcdir/npm/node_modules/.bin:$PATH"
 
-  # 用 deb target 触发 Linux 源码编译；产物 deb 不发布，只取编译出的二进制
   pake "https://www.xiaohongshu.com/explore" \
     --name "xiaohongshu" \
     --app-version "${pkgver}" \
     --targets deb
 
   local bin=""
-  while IFS= read -r f; do
-    if [ -f "$f" ] && head -c 4 "$f" | od -An -tx1 | grep -q '7f 45 4c 46'; then
-      bin="$f"
+
+  # 优先匹配 pake-cli 里 Tauri 编译出的主二进制
+  for candidate in \
+    "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake" \
+    "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake-xiaohongshu" \
+    "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/xiaohongshu" \
+    /tmp/pake-build-*/src-tauri/target/release/pake \
+    /tmp/pake-build-*/src-tauri/target/release/pake-xiaohongshu \
+    /tmp/pake-build-*/src-tauri/target/release/xiaohongshu
+  do
+    if [ -f "$candidate" ]; then
+      bin="$candidate"
       break
     fi
-  done < <(find "$srcdir" -type f -path '*/target/release/*' -executable \
-             ! -path "$srcdir/npm/*" 2>/dev/null || true)
+  done
+
+  # 回退：在 target/release 下找任意 ELF 可执行文件
+  if [ -z "$bin" ]; then
+    while IFS= read -r f; do
+      if [ -f "$f" ] && head -c 4 "$f" | od -An -tx1 | grep -q '7f 45 4c 46'; then
+        bin="$f"
+        break
+      fi
+    done < <(find "$srcdir" /tmp -type f -path '*/target/release/*' -executable \
+               ! -path '*/target/release/deps/*' 2>/dev/null || true)
+  fi
 
   if [ -z "$bin" ]; then
     echo "pake 构建失败：未找到编译出的 ELF 二进制"
+    find "$srcdir" /tmp -maxdepth 7 -type f -executable 2>/dev/null || true
     exit 1
   fi
 
@@ -90,7 +115,7 @@ Categories=Network;Utility;
 DESKEOF
 
   local icon
-  icon=$(find "$srcdir" -type f -path '*src-tauri/icons*' -iname '*.png' 2>/dev/null | head -n1 || true)
+  icon=$(find "$srcdir" /tmp -type f -path '*src-tauri*icons*' -iname '*.png' 2>/dev/null | head -n1 || true)
   if [ -n "$icon" ]; then
     install -d "$pkgdir/usr/share/icons/hicolor/256x256/apps"
     cp "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pake-xiaohongshu.png"

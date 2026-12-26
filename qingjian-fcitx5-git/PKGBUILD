@@ -6,8 +6,8 @@
 # ==============================================================================
 
 pkgname=qingjian-fcitx5-git
-pkgver=0.4.1
-pkgrel=5
+pkgver=0.4.2
+pkgrel=1
 pkgdesc="Qingjian input method for Linux/Fcitx5 (source build) | 青简输入法 Linux/Fcitx5 源码构建版"
 arch=('x86_64')
 url="https://qingjian.app"

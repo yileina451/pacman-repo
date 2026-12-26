@@ -11,7 +11,7 @@
 # ==============================================================================
 
 pkgname=qingjian-fcitx5-bin
-pkgver=0.4.1
+pkgver=0.4.2
 pkgrel=1
 pkgdesc="Qingjian input method for Linux/Fcitx5 (prebuilt from source) | 青简输入法 Linux/Fcitx5 预编译版（源码构建）"
 arch=('x86_64')

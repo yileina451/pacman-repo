@@ -36,7 +36,7 @@ makedepends=(
   'base-devel'
 )
 
-# 关键：禁用 LTO，避免 ring C/汇编对象变成 LTO bitcode 后链接丢符号
+# 禁用 LTO：避免 ring 0.17.14 的 C/汇编在 LTO 下链接丢符号
 options=('!debug' '!strip' '!lto')
 
 source=()
@@ -45,7 +45,7 @@ sha256sums=()
 build() {
   cd "$srcdir"
 
-  # 清掉 makepkg 注入的 LTO/优化标志，避免影响 ring 汇编对象
+  # 清理 makepkg 注入的 LTO/优化标志，避免影响 ring 汇编对象
   unset CFLAGS CXXFLAGS LDFLAGS RUSTFLAGS
   export CFLAGS="-O2 -pipe"
   export CXXFLAGS="-O2 -pipe"
@@ -58,7 +58,7 @@ build() {
   export npm_config_cache="$HOME/.npm"
   npm install --prefix "$srcdir/npm" "pake-cli@${pkgver}"
 
-  # 长期建议：构建前自动把锁定的 ring 升级到 0.17.15+（修复已知链接问题）
+  # 构建前自动把锁定的 ring 升级到修复版，避免已知链接问题
   mkdir -p "$srcdir/bin"
   cat > "$srcdir/bin/cargo" <<'EOF'
 #!/bin/sh
@@ -73,13 +73,14 @@ EOF
 
   export PATH="$srcdir/bin:$srcdir/npm/node_modules/.bin:$PATH"
 
+  # 不传 --icon，让 Pake 自动抓取网站图标
   pake "https://www.notion.so" \
     --name "notion" \
     --app-version "${pkgver}" \
     --targets deb
 
+  # ---------- 查找编译出的 ELF 二进制 ----------
   local bin=""
-
   for candidate in \
     "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake" \
     "$srcdir/npm/node_modules/pake-cli/src-tauri/target/release/pake-notion" \
@@ -112,6 +113,38 @@ EOF
   fi
 
   echo "$bin" > "$srcdir/binary-path"
+
+  # ---------- 查找 Pake 自动抓取的网站图标 ----------
+  local icon=""
+
+  # 1. 优先找名字带应用名的 png
+  for candidate in \
+    "$srcdir/npm/node_modules/pake-cli/src-tauri/png/notion_512.png" \
+    "$srcdir/npm/node_modules/pake-cli/src-tauri/png/notion.png" \
+    /tmp/pake-build-*/src-tauri/png/notion_512.png \
+    /tmp/pake-build-*/src-tauri/png/notion.png \
+    /tmp/pake-build-*/src-tauri/png/pake_512.png \
+    /tmp/pake-build-*/src-tauri/png/pake.png
+  do
+    if [ -f "$candidate" ]; then
+      icon="$candidate"
+      break
+    fi
+  done
+
+  # 2. 回退：在 png / icons 目录里找任意一张 png
+  if [ -z "$icon" ]; then
+    icon=$(find "$srcdir" /tmp -type f \
+      \( -path '*src-tauri/png/*.png' -o -path '*src-tauri/icons/*.png' \) \
+      2>/dev/null | head -n1 || true)
+  fi
+
+  if [ -n "$icon" ]; then
+    cp "$icon" "$srcdir/icon.png"
+    echo "Using icon: $icon"
+  else
+    echo "warning: 未找到网站图标，将使用默认图标"
+  fi
 }
 
 package() {
@@ -132,10 +165,9 @@ Type=Application
 Categories=Network;Utility;
 DESKEOF
 
-  local icon
-  icon=$(find "$srcdir" /tmp -type f -path '*src-tauri*' \( -iname "*notion*.png" -o -iname '*.png' \) 2>/dev/null | head -n1 || true)
-  if [ -n "$icon" ]; then
+  # 安装图标到 hicolor，与 .desktop 的 Icon=pake-notion 对应
+  if [ -f "$srcdir/icon.png" ]; then
     install -d "$pkgdir/usr/share/icons/hicolor/256x256/apps"
-    cp "$icon" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pake-notion.png"
+    cp "$srcdir/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pake-notion.png"
   fi
 }

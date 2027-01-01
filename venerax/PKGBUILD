@@ -6,8 +6,8 @@
 # ==============================================================================
 
 pkgname=venerax
-pkgver=3.0.7            # 版本号：对应 Release tag v3.0.6
-_build=273              # 构建号：仅用于拼 x86_64 Arch 包的文件名
+pkgver=3.0.8            # 版本号：对应 Release tag v3.0.6
+_build=275              # 构建号：仅用于拼 x86_64 Arch 包的文件名
 pkgrel=1                # 打包修订号：PKGBUILD 本身改动时 +1
 pkgdesc="VeneraX enhanced comic reader with AI translation | VeneraX 增强版漫画阅读器，支持 AI 翻译"
 arch=('x86_64' 'aarch64')
@@ -19,8 +19,8 @@ options=('!debug')
 source_x86_64=("VeneraX-${pkgver}-${_build}-x86_64.pkg.tar.zst::https://github.com/Kyosee/VeneraX/releases/download/v${pkgver}/VeneraX-${pkgver}-${_build}-x86_64.pkg.tar.zst")
 source_aarch64=("VeneraX-${pkgver}-aarch64.AppImage::https://github.com/Kyosee/VeneraX/releases/download/v${pkgver}/VeneraX-${pkgver}-aarch64.AppImage")
 
-sha256sums_x86_64=('293772322d2034d9ff06c22766d166cb3b0c1d5a4853bc191a5234d754180fe5')
-sha256sums_aarch64=('9cae025ef0574ec2c0636c49c00ca5f1dce4b7db8d189898f49661231c00f98a')
+sha256sums_x86_64=('a09e234a1c4d87ed8260402266619ddfe96fb7462a0bd39f4770be0dc491df98')
+sha256sums_aarch64=('bacafde13526851b30352bdf06add8bc364d62752ee296cdb1d631f723d71749')
 
 package() {
   if [[ "$CARCH" == "x86_64" ]]; then
